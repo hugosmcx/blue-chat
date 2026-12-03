@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="surface">#FFF4F7FC</color>
+    <color name="blue">#FF2266D1</color>
+    <color name="blue_light">#FFDCE9FF</color>
+    <color name="blue_pill">#332A75D8</color>
+    <color name="ink">#FF172B4D</color>
+    <color name="muted">#FF697991</color>
+    <color name="outline">#FFE5EAF2</color>
+    <color name="avatar_background">#FFE6F0FF</color>
+    <color name="status_green">#FF6EE7B7</color>
+    <color name="ripple">#222266D1</color>
+</resources>
