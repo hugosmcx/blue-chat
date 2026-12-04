@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Blue Chat</string>
     <string name="home_title">Seu chat, por perto.</string>
-    <string name="home_subtitle">Converse com pessoas que você já pareou pelo Bluetooth.</string>
+    <string name="home_subtitle">Retome suas conversas ou comece uma nova pelo Bluetooth.</string>
     <string name="bluetooth_checking">Verificando Bluetooth</string>
     <string name="bluetooth_ready">Bluetooth pronto</string>
     <string name="bluetooth_disabled">Bluetooth desligado</string>
@@ -11,6 +11,18 @@
     <string name="bluetooth_permission_required">Permissão necessária</string>
     <string name="bluetooth_permission_detail">Permita o acesso ao Bluetooth para listar dispositivos pareados.</string>
     <string name="search_devices">Buscar dispositivo pareado</string>
+    <string name="conversations_title">SUAS CONVERSAS</string>
+    <string name="new_conversation">Nova conversa</string>
+    <string name="new_conversation_title">Nova conversa</string>
+    <string name="new_conversation_detail">Escolha um dispositivo pareado para começar.</string>
+    <string name="no_conversations">Suas conversas iniciadas aparecerão aqui. Toque em “Nova conversa” para começar.</string>
+    <string name="conversation_no_messages">Conversa iniciada · sem mensagens</string>
+    <string name="conversation_audio_preview">Mensagem de áudio</string>
+    <string name="delete">Excluir</string>
+    <string name="delete_conversation_title">Excluir conversa?</string>
+    <string name="delete_conversation_confirmation">A conversa com %1$s e todas as mensagens serão excluídas deste dispositivo.</string>
+    <string name="conversation_delete_failed">Não foi possível excluir a conversa.</string>
+    <string name="conversation_audio_cleanup_failed">A conversa foi excluída, mas alguns arquivos de áudio não puderam ser removidos.</string>
     <string name="paired_devices_title">SEUS DISPOSITIVOS</string>
     <string name="refresh">Atualizar</string>
     <string name="no_paired_devices">Nenhum dispositivo pareado encontrado. Faça o pareamento nas configurações do Android e atualize a lista.</string>

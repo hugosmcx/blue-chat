@@ -304,6 +304,52 @@ public class DBHelper extends SQLiteOpenHelper {
         return messages;
     }
 
+    public synchronized List<Conversation> getConversations() {
+        List<Conversation> conversations = new ArrayList<>();
+        String sql = "SELECT c.device_address, c.device_name, m.message_type, m.body "
+                + "FROM conversations c "
+                + "LEFT JOIN messages m ON m._id = ("
+                + "SELECT _id FROM messages WHERE device_address = c.device_address "
+                + "ORDER BY created_at DESC, _id DESC LIMIT 1) "
+                + "ORDER BY MAX(COALESCE(m.created_at, 0), c.updated_at) DESC, "
+                + "c.device_name COLLATE NOCASE";
+        try (Cursor cursor = getReadableDatabase().rawQuery(sql, null)) {
+            while (cursor.moveToNext()) {
+                conversations.add(new Conversation(
+                        cursor.getString(0),
+                        cursor.getString(1),
+                        cursor.isNull(2) ? null : cursor.getString(2),
+                        cursor.isNull(3) ? null : cursor.getString(3)));
+            }
+        }
+        return conversations;
+    }
+
+    public synchronized void createOrUpdateConversation(
+            String deviceAddress, String deviceName) {
+        ensureConversation(getWritableDatabase(), deviceAddress, deviceName);
+    }
+
+    public synchronized List<String> deleteConversation(String deviceAddress) {
+        SQLiteDatabase db = getWritableDatabase();
+        List<String> audioPaths = new ArrayList<>();
+        db.beginTransaction();
+        try {
+            try (Cursor cursor = db.query("messages", new String[]{"audio_path"},
+                    "device_address = ? AND message_type = 'audio' AND audio_path IS NOT NULL",
+                    new String[]{deviceAddress}, null, null, null)) {
+                while (cursor.moveToNext()) {
+                    audioPaths.add(cursor.getString(0));
+                }
+            }
+            db.delete("conversations", "device_address = ?", new String[]{deviceAddress});
+            db.setTransactionSuccessful();
+            return audioPaths;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     public synchronized String deleteAudioMessage(String deviceAddress, UUID messageId) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();

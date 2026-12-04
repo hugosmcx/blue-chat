@@ -128,6 +128,7 @@
         android:paddingBottom="16dp">
 
         <LinearLayout
+            android:id="@+id/message_composer_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="bottom"
@@ -151,35 +152,112 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/send_message_button"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="8dp"
-                android:text="@string/send_message" />
+                android:contentDescription="@string/audio_record"
+                app:icon="@drawable/ic_microphone"
+                app:iconTint="@color/blue" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/audio_draft_status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:text="@string/audio_not_recorded"
-            android:textColor="@color/muted"
-            android:textSize="12sp" />
-
         <LinearLayout
+            android:id="@+id/audio_preview_panel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:gravity="center"
-            android:orientation="horizontal">
+            android:orientation="vertical"
+            android:visibility="gone">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/audio_record_button"
-                style="@style/Widget.Material3.Button.TextButton"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/audio_record" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_audio"
+                    app:tint="@color/blue" />
+
+                <ImageView
+                    android:layout_width="72dp"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="8dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_waveform"
+                    app:tint="@color/blue" />
+
+                <TextView
+                    android:id="@+id/audio_draft_status"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:textColor="@color/muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/audio_preview_controls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="end"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/cancel_audio_recording_button"
+                    style="@style/Widget.Material3.Button.IconButton"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/cancel"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_close"
+                    app:iconTint="@color/muted" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/audio_record_button"
+                    style="@style/Widget.Material3.Button.IconButton"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/audio_stop"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_stop"
+                    app:iconTint="@color/blue" />
+
+                <ImageButton
+                    android:id="@+id/audio_preview_play_button"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_audio_play_button"
+                    android:contentDescription="@string/audio_play"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_play"
+                    android:visibility="gone"
+                    app:tint="@color/blue" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/audio_preview_delete_button"
+                    style="@style/Widget.Material3.Button.IconButton"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/audio_delete"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_delete"
+                    app:iconTint="@color/muted" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/audio_preview_send_button"
+                    style="@style/Widget.Material3.Button.IconButton"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/audio_send"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_send"
+                    app:iconTint="@color/blue" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

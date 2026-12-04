@@ -3,8 +3,8 @@
 # min_api: 24
 # common_typos_disable
 # {"id":"com.android.tools.r8.mapping","version":"2.2"}
-# pg_map_id: 567d42b3a9db5ae016a8b06c8b3c5c5c4c4a2ec53c976631acd1eb83ab5f690d
-# pg_map_hash: SHA-256 567d42b3a9db5ae016a8b06c8b3c5c5c4c4a2ec53c976631acd1eb83ab5f690d
+# pg_map_id: 30abea454fb32e453da4aa0a7edc10cc0549d19a9bd03e1eb5f3c29490581267
+# pg_map_hash: SHA-256 30abea454fb32e453da4aa0a7edc10cc0549d19a9bd03e1eb5f3c29490581267
 android.app.AppComponentFactory -> android.app.AppComponentFactory:
 # {"id":"com.android.tools.r8.synthesized"}
     void <clinit>() -> <clinit>
@@ -2947,6 +2947,9 @@ androidx.appcompat.app.AlertDialog$Builder -> androidx.appcompat.app.b$a:
     20:22:void <init>(android.content.Context,int):345:345 -> <init>
     23:23:void <init>(android.content.Context):313:313 -> <init>
     1:5:android.content.Context getContext():357:357 -> a
+    1:4:androidx.appcompat.app.AlertDialog show():1006:1006 -> b
+      # {"id":"com.android.tools.r8.residualsignature","signature":"()Landroidx/appcompat/app/b;"}
+    5:8:androidx.appcompat.app.AlertDialog show():1007:1007 -> b
     1:13:androidx.appcompat.app.AlertDialog create():981:981 -> create
       # {"id":"com.android.tools.r8.residualsignature","signature":"()Landroidx/appcompat/app/b;"}
     14:15:void androidx.appcompat.app.AlertController$AlertParams.apply(androidx.appcompat.app.AlertController):856:856 -> create

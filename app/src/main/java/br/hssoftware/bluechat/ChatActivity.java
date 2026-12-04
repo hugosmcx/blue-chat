@@ -16,10 +16,15 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.text.format.DateFormat;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -109,10 +114,18 @@ public class ChatActivity extends AppCompatActivity {
     private LinearLayout emptyState;
     private ScrollView messagesScroll;
     private TextInputEditText messageInput;
+    private LinearLayout messageComposerRow;
+    private LinearLayout audioPreviewPanel;
     private MaterialButton sendButton;
     private TextView audioDraftStatus;
     private MaterialButton audioRecordButton;
-    private MaterialButton activeAudioPlayButton;
+    private MaterialButton cancelAudioRecordingButton;
+    private ImageButton audioPreviewPlayButton;
+    private MaterialButton audioPreviewSendButton;
+    private MaterialButton audioPreviewDeleteButton;
+    private ImageButton activeAudioPlayButton;
+    private ChatMessage audioDraftMessage;
+    private UUID audioDraftMessageId;
     private UUID playingAudioMessageId;
     private File recordingTempFile;
     private File recordingFinalFile;
@@ -123,6 +136,7 @@ public class ChatActivity extends AppCompatActivity {
     private long recordingStartedAt;
     private boolean audioPlayerPrepared;
     private boolean isRecording;
+    private boolean isSavingAudio;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -165,14 +179,55 @@ public class ChatActivity extends AppCompatActivity {
         emptyState = findViewById(R.id.chat_empty_state);
         messagesScroll = findViewById(R.id.chat_messages_scroll);
         messageInput = findViewById(R.id.message_input);
+        messageComposerRow = findViewById(R.id.message_composer_row);
+        audioPreviewPanel = findViewById(R.id.audio_preview_panel);
         sendButton = findViewById(R.id.send_message_button);
-        sendButton.setOnClickListener(view -> enqueueMessage(deviceName));
         audioDraftStatus = findViewById(R.id.audio_draft_status);
         audioRecordButton = findViewById(R.id.audio_record_button);
-        audioRecordButton.setOnClickListener(view -> onAudioRecordButtonClicked());
+        cancelAudioRecordingButton = findViewById(R.id.cancel_audio_recording_button);
+        audioPreviewPlayButton = findViewById(R.id.audio_preview_play_button);
+        audioPreviewSendButton = findViewById(R.id.audio_preview_send_button);
+        audioPreviewDeleteButton = findViewById(R.id.audio_preview_delete_button);
+
+        sendButton.setOnClickListener(view -> onComposerActionClicked(deviceName));
+        messageInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence text, int start, int before, int count) {
+                updateMessageActionButton(text);
+            }
+
+            @Override
+            public void afterTextChanged(Editable text) {
+            }
+        });
+        audioRecordButton.setOnClickListener(view -> stopAudioRecording());
+        cancelAudioRecordingButton.setOnClickListener(view -> cancelAudioRecording());
+        audioPreviewPlayButton.setOnClickListener(view -> {
+            if (audioDraftMessage != null) {
+                toggleAudioPlayback(audioDraftMessage, audioPreviewPlayButton);
+            }
+        });
+        audioPreviewSendButton.setOnClickListener(view -> {
+            if (audioDraftMessage != null) {
+                enqueueAudioMessage(audioDraftMessage, audioPreviewSendButton);
+            }
+        });
+        audioPreviewDeleteButton.setOnClickListener(view -> {
+            if (audioDraftMessage != null) {
+                confirmDeleteAudioMessage(audioDraftMessage);
+            }
+        });
+        updateMessageActionButton(messageInput.getText());
+        renderAudioComposer();
 
         dbHelper = new DBHelper(this);
         databaseExecutor = Executors.newSingleThreadExecutor();
+        databaseExecutor.execute(() ->
+                dbHelper.createOrUpdateConversation(deviceAddress, conversationDeviceName));
         importLegacyAudioDraft();
     }
 
@@ -226,11 +281,67 @@ public class ChatActivity extends AppCompatActivity {
         }
     }
 
+    private void onComposerActionClicked(String deviceName) {
+        CharSequence text = messageInput.getText();
+        if (text != null && !text.toString().trim().isEmpty()) {
+            enqueueMessage(deviceName);
+        } else {
+            onAudioRecordButtonClicked();
+        }
+    }
+
+    private void updateMessageActionButton(CharSequence text) {
+        if (sendButton == null) {
+            return;
+        }
+        boolean hasText = text != null && !text.toString().trim().isEmpty();
+        sendButton.setIconResource(hasText ? R.drawable.ic_send : R.drawable.ic_microphone);
+        sendButton.setContentDescription(getString(
+                hasText ? R.string.send_message : R.string.audio_record));
+    }
+
+    private void renderAudioComposer() {
+        if (audioPreviewPanel == null || messageComposerRow == null) {
+            return;
+        }
+        boolean hasAudioPreview = isRecording || isSavingAudio || audioDraftMessage != null;
+        messageComposerRow.setVisibility(hasAudioPreview ? View.GONE : View.VISIBLE);
+        audioPreviewPanel.setVisibility(hasAudioPreview ? View.VISIBLE : View.GONE);
+        if (!hasAudioPreview) {
+            return;
+        }
+
+        if (isSavingAudio) {
+            audioDraftStatus.setText(R.string.audio_saving);
+        } else if (audioDraftMessage != null) {
+            audioDraftStatus.setText(getString(
+                    R.string.audio_saved_status,
+                    formatDuration(audioDraftMessage.getAudioDurationMs())));
+        }
+        audioRecordButton.setVisibility(isRecording ? View.VISIBLE : View.GONE);
+        cancelAudioRecordingButton.setVisibility(isRecording ? View.VISIBLE : View.GONE);
+        audioPreviewPlayButton.setVisibility(
+                audioDraftMessage != null ? View.VISIBLE : View.GONE);
+        audioPreviewSendButton.setVisibility(
+                audioDraftMessage != null ? View.VISIBLE : View.GONE);
+        audioPreviewDeleteButton.setVisibility(
+                audioDraftMessage != null ? View.VISIBLE : View.GONE);
+        audioPreviewPlayButton.setEnabled(audioDraftMessage != null);
+        audioPreviewSendButton.setEnabled(audioDraftMessage != null);
+        audioPreviewDeleteButton.setEnabled(audioDraftMessage != null);
+    }
+
     @SuppressWarnings("deprecation")
     private void startAudioRecording() {
         if (isFinishing() || isDestroyed() || isRecording) {
             return;
         }
+        InputMethodManager inputMethodManager =
+                (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (inputMethodManager != null && messageInput.getWindowToken() != null) {
+            inputMethodManager.hideSoftInputFromWindow(messageInput.getWindowToken(), 0);
+        }
+        messageInput.clearFocus();
         releaseAudioPlayer();
 
         File directory = getAudioMessagesDirectory();
@@ -274,10 +385,13 @@ public class ChatActivity extends AppCompatActivity {
             recorder.prepare();
             recorder.start();
             isRecording = true;
+            isSavingAudio = false;
+            audioDraftMessage = null;
+            audioDraftMessageId = null;
             recordingStartedAt = SystemClock.elapsedRealtime();
-            audioRecordButton.setText(R.string.audio_stop);
             audioDraftStatus.setText(getString(
                     R.string.audio_recording_status, formatDuration(0)));
+            renderAudioComposer();
             mainHandler.post(recordingTimer);
         } catch (RuntimeException | IOException exception) {
             Log.e(TAG, "Could not start audio recording", exception);
@@ -294,6 +408,11 @@ public class ChatActivity extends AppCompatActivity {
         mainHandler.removeCallbacks(recordingTimer);
         long elapsed = Math.min(
                 SystemClock.elapsedRealtime() - recordingStartedAt, MAX_AUDIO_DURATION_MS);
+        audioDraftMessageId = recordingMessageId;
+        audioDraftMessage = null;
+        isSavingAudio = true;
+        audioDraftStatus.setText(R.string.audio_saving);
+        renderAudioComposer();
         MediaRecorder recorder = audioRecorder;
         audioRecorder = null;
         boolean recordingCompleted = false;
@@ -313,19 +432,21 @@ public class ChatActivity extends AppCompatActivity {
                 || !recordingTempFile.renameTo(recordingFinalFile)) {
             deleteRecordingTempFile();
             clearRecordingFiles();
-            audioRecordButton.setText(R.string.audio_record);
-            audioDraftStatus.setText(R.string.audio_not_recorded);
+            audioDraftMessageId = null;
+            isSavingAudio = false;
+            renderAudioComposer();
             Toast.makeText(this, R.string.audio_recording_failed, Toast.LENGTH_SHORT).show();
             return;
         }
 
         deleteRecordingTempFile();
-        audioRecordButton.setEnabled(false);
-        audioDraftStatus.setText(R.string.audio_saving);
         persistLocalAudioMessage(elapsed, recordingFinalFile.length());
     }
 
     private void cancelAudioRecording() {
+        if (!isRecording && audioRecorder == null) {
+            return;
+        }
         mainHandler.removeCallbacks(recordingTimer);
         isRecording = false;
         if (audioRecorder != null) {
@@ -334,12 +455,10 @@ public class ChatActivity extends AppCompatActivity {
         }
         deleteRecordingTempFile();
         clearRecordingFiles();
-        if (audioRecordButton != null) {
-            audioRecordButton.setText(R.string.audio_record);
-        }
-        if (audioDraftStatus != null) {
-            audioDraftStatus.setText(R.string.audio_not_recorded);
-        }
+        audioDraftMessage = null;
+        audioDraftMessageId = null;
+        isSavingAudio = false;
+        renderAudioComposer();
     }
 
     private void deleteRecordingTempFile() {
@@ -374,9 +493,19 @@ public class ChatActivity extends AppCompatActivity {
                     if (isFinishing() || isDestroyed()) {
                         return;
                     }
-                    audioRecordButton.setEnabled(true);
-                    audioDraftStatus.setText(getString(
-                            R.string.audio_saved_status, formatDuration(durationMs)));
+                    audioDraftMessage = new ChatMessage(
+                            messageId,
+                            "audio",
+                            "",
+                            relativePath,
+                            durationMs,
+                            sizeBytes,
+                            "outgoing",
+                            "draft",
+                            System.currentTimeMillis());
+                    audioDraftMessageId = messageId;
+                    isSavingAudio = false;
+                    renderAudioComposer();
                     refreshMessages();
                 });
             } catch (SQLException | IllegalArgumentException exception) {
@@ -388,8 +517,10 @@ public class ChatActivity extends AppCompatActivity {
                     if (isFinishing() || isDestroyed()) {
                         return;
                     }
-                    audioRecordButton.setEnabled(true);
-                    audioDraftStatus.setText(R.string.audio_not_recorded);
+                    audioDraftMessageId = null;
+                    audioDraftMessage = null;
+                    isSavingAudio = false;
+                    renderAudioComposer();
                     Toast.makeText(this, R.string.audio_file_save_failed, Toast.LENGTH_SHORT)
                             .show();
                 });
@@ -486,7 +617,7 @@ public class ChatActivity extends AppCompatActivity {
         return audioFile;
     }
 
-    private void toggleAudioPlayback(ChatMessage message, MaterialButton playButton) {
+    private void toggleAudioPlayback(ChatMessage message, ImageButton playButton) {
         if (audioPlayer != null && message.getMessageId().equals(playingAudioMessageId)) {
             if (!audioPlayerPrepared) {
                 return;
@@ -494,10 +625,10 @@ public class ChatActivity extends AppCompatActivity {
             try {
                 if (audioPlayer.isPlaying()) {
                     audioPlayer.pause();
-                    playButton.setText(R.string.audio_play);
+                    setAudioPlaybackButtonState(playButton, false);
                 } else {
                     audioPlayer.start();
-                    playButton.setText(R.string.audio_pause);
+                    setAudioPlaybackButtonState(playButton, true);
                 }
             } catch (IllegalStateException exception) {
                 Log.w(TAG, "Could not toggle local audio playback", exception);
@@ -536,7 +667,7 @@ public class ChatActivity extends AppCompatActivity {
                 audioPlayerPrepared = true;
                 playButton.setEnabled(true);
                 preparedPlayer.start();
-                playButton.setText(R.string.audio_pause);
+                setAudioPlaybackButtonState(playButton, true);
             });
             player.setOnCompletionListener(completedPlayer -> releaseAudioPlayer());
             player.setOnErrorListener((failedPlayer, what, extra) -> {
@@ -561,10 +692,17 @@ public class ChatActivity extends AppCompatActivity {
         audioPlayerPrepared = false;
         playingAudioMessageId = null;
         if (activeAudioPlayButton != null) {
-            activeAudioPlayButton.setText(R.string.audio_play);
+            setAudioPlaybackButtonState(activeAudioPlayButton, false);
             activeAudioPlayButton.setEnabled(true);
             activeAudioPlayButton = null;
         }
+    }
+
+    private void setAudioPlaybackButtonState(ImageButton button, boolean playing) {
+        button.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
+        button.setColorFilter(ContextCompat.getColor(this, R.color.blue));
+        button.setContentDescription(getString(
+                playing ? R.string.audio_pause : R.string.audio_play));
     }
 
     private void confirmDeleteAudioMessage(ChatMessage message) {
@@ -687,16 +825,60 @@ public class ChatActivity extends AppCompatActivity {
     private void displayMessages(List<ChatMessage> messages) {
         releaseAudioPlayer();
         messageList.removeAllViews();
-        boolean hasMessages = !messages.isEmpty();
+        boolean hasMessages = false;
+        for (ChatMessage message : messages) {
+            if (isOutgoingAudioDraft(message)) {
+                continue;
+            }
+            hasMessages = true;
+            addMessageBubble(message);
+        }
         emptyState.setVisibility(hasMessages ? View.GONE : View.VISIBLE);
         messagesScroll.setVisibility(hasMessages ? View.VISIBLE : View.GONE);
 
-        for (ChatMessage message : messages) {
-            addMessageBubble(message);
-        }
+        updateAudioDraft(messages);
         if (hasMessages) {
             messagesScroll.post(() -> messagesScroll.fullScroll(View.FOCUS_DOWN));
         }
+    }
+
+    private boolean isOutgoingAudioDraft(ChatMessage message) {
+        return "audio".equals(message.getType())
+                && "outgoing".equals(message.getDirection())
+                && "draft".equals(message.getStatus());
+    }
+
+    private void updateAudioDraft(List<ChatMessage> messages) {
+        ChatMessage draft = null;
+        if (audioDraftMessageId != null) {
+            for (ChatMessage message : messages) {
+                if (audioDraftMessageId.equals(message.getMessageId())
+                        && "audio".equals(message.getType())
+                        && "outgoing".equals(message.getDirection())
+                        && "draft".equals(message.getStatus())) {
+                    draft = message;
+                    break;
+                }
+            }
+        }
+
+        if (draft == null && !isRecording && !isSavingAudio) {
+            audioDraftMessageId = null;
+            for (ChatMessage message : messages) {
+                if ("audio".equals(message.getType())
+                        && "outgoing".equals(message.getDirection())
+                        && "draft".equals(message.getStatus())) {
+                    draft = message;
+                }
+            }
+        }
+
+        audioDraftMessage = draft;
+        if (draft != null) {
+            audioDraftMessageId = draft.getMessageId();
+            isSavingAudio = false;
+        }
+        renderAudioComposer();
     }
 
     private void addMessageBubble(ChatMessage message) {
@@ -711,25 +893,27 @@ public class ChatActivity extends AppCompatActivity {
         int textColor = ContextCompat.getColor(
                 this, outgoing ? R.color.white : R.color.ink);
 
+        LinearLayout row = createMessageRow(alignment);
         LinearLayout bubble = new LinearLayout(this);
         bubble.setOrientation(LinearLayout.VERTICAL);
         bubble.setGravity(alignment);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(bubbleColor);
+        background.setCornerRadius(dp(16));
+        bubble.setBackground(background);
+        bubble.setPadding(dp(12), dp(9), dp(12), dp(9));
 
         TextView body = new TextView(this);
         body.setText(message.getBody());
         body.setTextColor(textColor);
         body.setTextSize(15);
         body.setMaxWidth(getResources().getDisplayMetrics().widthPixels - dp(80));
-        body.setPadding(dp(12), dp(9), dp(12), dp(9));
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(bubbleColor);
-        background.setCornerRadius(dp(16));
-        body.setBackground(background);
         bubble.addView(body);
 
         TextView metadata = new TextView(this);
         metadata.setText(getMessageMetadata(message));
-        metadata.setTextColor(ContextCompat.getColor(this, R.color.muted));
+        metadata.setTextColor(ContextCompat.getColor(
+                this, outgoing ? R.color.white : R.color.muted));
         metadata.setTextSize(11);
         LinearLayout.LayoutParams metadataParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -737,12 +921,7 @@ public class ChatActivity extends AppCompatActivity {
         metadataParams.gravity = alignment;
         metadataParams.topMargin = dp(3);
         bubble.addView(metadata, metadataParams);
-
-        LinearLayout.LayoutParams bubbleParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        bubbleParams.bottomMargin = dp(12);
-        messageList.addView(bubble, bubbleParams);
+        row.addView(bubble);
     }
 
     private void addAudioMessageBubble(ChatMessage message) {
@@ -751,39 +930,46 @@ public class ChatActivity extends AppCompatActivity {
         int bubbleColor = ContextCompat.getColor(
                 this, outgoing ? R.color.blue_light : R.color.white);
 
+        LinearLayout row = createMessageRow(alignment);
         LinearLayout bubble = new LinearLayout(this);
         bubble.setOrientation(LinearLayout.VERTICAL);
-        bubble.setGravity(alignment);
         GradientDrawable background = new GradientDrawable();
         background.setColor(bubbleColor);
         background.setCornerRadius(dp(16));
         bubble.setBackground(background);
-        bubble.setPadding(dp(8), dp(4), dp(8), dp(4));
+        bubble.setPadding(dp(12), dp(8), dp(12), dp(8));
 
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setOrientation(LinearLayout.HORIZONTAL);
 
-        MaterialButton playButton = new MaterialButton(this);
-        playButton.setText(R.string.audio_play);
-        playButton.setTextColor(ContextCompat.getColor(this, R.color.blue));
+        ImageView audioIcon = new ImageView(this);
+        audioIcon.setImageResource(R.drawable.ic_audio);
+        audioIcon.setColorFilter(ContextCompat.getColor(this, R.color.blue));
+        audioIcon.setContentDescription(null);
+        LinearLayout.LayoutParams audioIconParams = new LinearLayout.LayoutParams(
+                dp(24), dp(24));
+        audioIconParams.setMarginEnd(dp(8));
+        controls.addView(audioIcon, audioIconParams);
+
+        LinearLayout waveform = new LinearLayout(this);
+        waveform.setGravity(Gravity.CENTER_VERTICAL);
+        waveform.setOrientation(LinearLayout.HORIZONTAL);
+        waveform.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addWaveformBars(waveform);
+        LinearLayout.LayoutParams waveformParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(28));
+        waveformParams.setMarginEnd(dp(8));
+        controls.addView(waveform, waveformParams);
+
+        ImageButton playButton = new ImageButton(this);
+        playButton.setBackgroundResource(R.drawable.bg_audio_play_button);
+        playButton.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        playButton.setPadding(dp(12), dp(12), dp(12), dp(12));
+        setAudioPlaybackButtonState(playButton, false);
         playButton.setOnClickListener(view -> toggleAudioPlayback(message, playButton));
-        controls.addView(playButton);
-
-        if (outgoing && "draft".equals(message.getStatus())) {
-            MaterialButton sendAudioButton = new MaterialButton(this);
-            sendAudioButton.setText(R.string.audio_send);
-            sendAudioButton.setTextColor(ContextCompat.getColor(this, R.color.blue));
-            sendAudioButton.setOnClickListener(
-                    view -> enqueueAudioMessage(message, sendAudioButton));
-            controls.addView(sendAudioButton);
-        }
-
-        MaterialButton deleteButton = new MaterialButton(this);
-        deleteButton.setText(R.string.audio_delete);
-        deleteButton.setTextColor(ContextCompat.getColor(this, R.color.muted));
-        deleteButton.setOnClickListener(view -> confirmDeleteAudioMessage(message));
-        controls.addView(deleteButton);
+        controls.addView(playButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
         bubble.addView(controls);
 
         String time = DateFormat.getTimeFormat(this).format(new Date(message.getCreatedAt()));
@@ -810,13 +996,36 @@ public class ChatActivity extends AppCompatActivity {
                 this, outgoing ? R.color.ink : R.color.muted));
         details.setTextSize(11);
         bubble.addView(details);
+        row.addView(bubble);
+    }
 
-        LinearLayout.LayoutParams bubbleParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+    private void addWaveformBars(LinearLayout waveform) {
+        int[] heightsDp = {8, 14, 20, 12, 24, 16, 10, 22, 14, 8};
+        int barColor = ContextCompat.getColor(this, R.color.blue);
+        for (int heightDp : heightsDp) {
+            View bar = new View(this);
+            GradientDrawable background = new GradientDrawable();
+            background.setColor(barColor);
+            background.setCornerRadius(dp(2));
+            bar.setBackground(background);
+
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    dp(3), dp(heightDp));
+            params.setMarginEnd(dp(3));
+            waveform.addView(bar, params);
+        }
+    }
+
+    private LinearLayout createMessageRow(int alignment) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(alignment);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        bubbleParams.gravity = alignment;
-        bubbleParams.bottomMargin = dp(12);
-        messageList.addView(bubble, bubbleParams);
+        rowParams.bottomMargin = dp(12);
+        messageList.addView(row, rowParams);
+        return row;
     }
 
     private void enqueueAudioMessage(ChatMessage message, MaterialButton sendButton) {
@@ -829,6 +1038,7 @@ public class ChatActivity extends AppCompatActivity {
                     if (isFinishing() || isDestroyed()) {
                         return;
                     }
+                    sendButton.setEnabled(true);
                     if (!queued) {
                         Log.w(TAG, "Audio message was not in draft state when enqueued");
                     }
